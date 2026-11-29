@@ -9,7 +9,7 @@ export class UsersController {
   getAll = async (req, res) => {
     try {
       const users = await this.usersService.getAllUsers({ role: req.query.role });
-      return res.status(HTTP_STATUS.OK).json({ ok: true, data: users });
+      return res.status(HTTP_STATUS.OK).json({ ok: true, count: users.length, data: users });
     } catch (error) {
       const status = error.statusCode || HTTP_STATUS.INTERNAL_SERVER_ERROR;
       return res.status(status).json({ ok: false, message: error.message });

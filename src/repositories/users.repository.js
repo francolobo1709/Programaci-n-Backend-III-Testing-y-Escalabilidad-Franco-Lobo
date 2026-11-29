@@ -1,6 +1,6 @@
 import { UserModel } from '../models/user.model.js';
 
-const SAFE_USER_PROJECTION = '-__v -isActive';
+const SAFE_USER_PROJECTION = '-__v -isActive -password';
 
 export class UsersRepository {
   async findAll(filter = {}) {
@@ -22,7 +22,18 @@ export class UsersRepository {
     const plain = created.toObject();
     delete plain.__v;
     delete plain.isActive;
+    delete plain.password;
     return plain;
+  }
+
+  async createMany(usersArray) {
+    const inserted = await UserModel.insertMany(usersArray, { ordered: false });
+    return inserted.map((doc) => {
+      const plain = doc.toObject();
+      delete plain.__v;
+      delete plain.isActive;
+      return plain;
+    });
   }
 
   async updateById(id, updateFields) {

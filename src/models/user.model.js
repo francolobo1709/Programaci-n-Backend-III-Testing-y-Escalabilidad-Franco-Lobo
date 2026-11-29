@@ -15,6 +15,10 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
+    password: {
+      type: String,
+      default: '',
+    },
     role: {
       type: String,
       enum: Object.values(ROLES),

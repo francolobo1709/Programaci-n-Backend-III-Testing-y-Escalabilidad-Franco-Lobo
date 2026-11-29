@@ -1,6 +1,6 @@
-# ShipNow API — Pre-entrega Módulo 1
+# ShipNow API — Arquitectura por Capas, Mocking y Carga de Datos
 
-API inicial de **ShipNow** construida desde cero bajo una arquitectura profesional en 3 capas (**Controller → Service → Repository**), con validación centralizada de entorno al arranque (*fail-fast*) y catálogo inmutable de constantes de dominio (`Object.freeze`).
+API de logística y envíos **ShipNow** organizada bajo una arquitectura profesional en 3 capas (**Controller → Service → Repository**), con validación centralizada de entorno al arranque (*fail-fast*), catálogo inmutable de constantes de dominio (`Object.freeze`) y módulo de **Mocking y Carga de Datos de Prueba** (`/api/mocks`).
 
 ---
 
@@ -10,28 +10,45 @@ API inicial de **ShipNow** construida desde cero bajo una arquitectura profesion
 shipnow-api/
 ├── src/
 │   ├── config/
-│   │   ├── env.config.js        # Único punto de lectura y validación de process.env (dotenv)
-│   │   ├── db.config.js         # Conexión a MongoDB Atlas consumiendo envConfig
-│   │   └── index.js             # Barril de exportación de configuración
+│   │   ├── env.config.js           # Único punto de lectura y validación de process.env (dotenv)
+│   │   ├── db.config.js            # Conexión a MongoDB Atlas consumiendo envConfig
+│   │   └── index.js                # Barril de exportación de configuración
 │   ├── constants/
-│   │   └── index.js             # ROLES, PRODUCT_STATUS, HTTP_STATUS y NODE_ENVIRONMENTS con Object.freeze
+│   │   └── index.js                # ROLES, PRODUCT_STATUS, ORDER_STATUS, DELIVERY_STATUS, PRIORITIES, HTTP_STATUS (Object.freeze)
 │   ├── controllers/
 │   │   ├── products.controller.js
-│   │   └── users.controller.js
+│   │   ├── users.controller.js
+│   │   ├── orders.controller.js
+│   │   ├── deliveries.controller.js
+│   │   └── mocks.controller.js     # Controlador HTTP para simulación y seed de datos
+│   ├── mocks/
+│   │   ├── users.mock.js           # Generador de usuarios/clientes/repartidores con password hasheado (bcrypt)
+│   │   ├── orders.mock.js          # Generador de pedidos con cálculo real de totales y estados/prioridades
+│   │   └── deliveries.mock.js      # Generador de entregas vinculadas a pedidos y repartidores (DRIVER)
 │   ├── models/
 │   │   ├── product.model.js
-│   │   └── user.model.js
+│   │   ├── user.model.js
+│   │   ├── order.model.js
+│   │   └── delivery.model.js
 │   ├── repositories/
 │   │   ├── products.repository.js
-│   │   └── users.repository.js
+│   │   ├── users.repository.js
+│   │   ├── orders.repository.js
+│   │   └── deliveries.repository.js
 │   ├── routes/
 │   │   ├── products.router.js
-│   │   └── users.router.js
+│   │   ├── users.router.js
+│   │   ├── orders.router.js
+│   │   ├── deliveries.router.js
+│   │   └── mocks.router.js         # Rutas bajo /api/mocks (mínimas: solo conectan path → Controller)
 │   ├── services/
 │   │   ├── products.service.js
-│   │   └── users.service.js
-│   ├── app.js                   # Configuración Express, routers y manejador 404 en JSON
-│   └── server.js                # Arranque del servidor HTTP tras conectar la base de datos
+│   │   ├── users.service.js
+│   │   ├── orders.service.js
+│   │   ├── deliveries.service.js
+│   │   └── mocks.service.js        # Orquestación de mocks en memoria e inserción relacional en MongoDB
+│   ├── app.js                      # Configuración Express, montaje de routers y manejador 404 en JSON
+│   └── server.js                   # Arranque del servidor HTTP tras conectar la base de datos
 ├── .env.example
 ├── .gitignore
 ├── package.json
@@ -42,7 +59,7 @@ shipnow-api/
 
 ## 2. Instrucciones para Correr el Proyecto Localmente
 
-1. **Requisitos previos:** Node.js 18+ y una base de datos MongoDB (configurado para **MongoDB Atlas** o instancia local).
+1. **Requisitos previos:** Node.js 18+ y una base de datos MongoDB (**MongoDB Atlas** o instancia local).
 2. **Instalar dependencias:**
    ```bash
    npm install
@@ -61,7 +78,7 @@ shipnow-api/
    NODE_ENV=development
    ```
 4. **Iniciar el servidor:**
-   - Modo desarrollo con recarga automática (`--watch`):
+   - Modo desarrollo (`--watch`):
      ```bash
      npm run dev
      ```
@@ -69,111 +86,136 @@ shipnow-api/
      ```bash
      npm start
      ```
-   Salida esperada al iniciar correctamente:
-   ```text
-   [DB] Conectado a MongoDB (development)
-   [SERVER] ShipNow API escuchando en http://localhost:8080
-   ```
 
 ---
 
-## 3. Justificación Arquitectónica: ¿Por qué separar `Service` y `Repository`?
+## 3. Módulo de Mocking y Carga de Datos (`/api/mocks`) — Pre-entrega Módulo 2
 
-Separar la lógica entre **Service** y **Repository** evita que las reglas de negocio del dominio de envíos (**ShipNow**) queden acopladas al motor de base de datos (Mongoose/MongoDB):
+El módulo de mocking permite tanto **simular datos en memoria** (sin guardarlos en MongoDB) como **insertar lotes de prueba relacionales en MongoDB** respetando las 3 capas (**Router → MocksController → MocksService → Repositories → Models**) y las constantes congeladas de `src/constants/index.js`.
+
+### Reglas de Consistencia y Relaciones Aplicadas
+- **Usuarios y Repartidores (`src/mocks/users.mock.js`):** Genera usuarios con nombres reales (`Manuel`, `Pana`, `Angel`, `Lucho`, `Pedro`, `Mari`, `Franco`, etc.), contraseña `"coder123"` hasheada con `bcrypt` y roles válidos tomados exclusivamente de `ROLES` (`CUSTOMER`, `DRIVER`, `USER`, `ADMIN`).
+- **Pedidos (`src/mocks/orders.mock.js`):** Cada pedido se asocia a un `customer` válido (`pedido ↔ usuario`), calcula su `total` real a partir de `items` (`quantity * price`) y asigna estados de `ORDER_STATUS` (`CREATED`, `PENDING`, `ASSIGNED`, `IN_TRANSIT`, `DELIVERED`) y prioridades de `PRIORITIES` (`LOW`, `NORMAL`, `HIGH`).
+- **Entregas (`src/mocks/deliveries.mock.js`):** Cada entrega se vincula al `_id` de un pedido (`entrega ↔ pedido`) heredando su prioridad. Si el estado es `DELIVERY_STATUS.PENDING`, `driver` queda en `null`; para los demás estados (`ASSIGNED`, `IN_TRANSIT`, `DELIVERED`), se asigna exclusivamente un usuario con rol `ROLES.DRIVER` (`repartidor con rol coherente`).
+
+### Endpoints de Mocking Disponibles
+
+| Método | Ruta (y alias soportado) | Persiste en DB | Descripción |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/api/mocks/mockingusers` *(o `/api/mocks/users?qty=2`)* | No | Genera usuarios y repartidores simulados en memoria (por defecto `50`, configurable con `?qty=N`). |
+| `GET` | `/api/mocks/mockingorders` *(o `/api/mocks/orders?qty=5`)* | No | Genera pedidos simulados en memoria con estados y prioridades de constantes (por defecto `50`). |
+| `GET` | `/api/mocks/mockingdeliveries` *(o `/api/mocks/deliveries?qty=5`)* | No | Genera entregas simuladas en memoria asociadas a pedidos y repartidores (`ROLES.DRIVER`). |
+| `POST` | `/api/mocks/generateData` *(o `/api/mocks/seed?qty=10`)* | **Sí** | Inserta en MongoDB la cantidad indicada de `users`, `orders` y `deliveries` manteniendo integridad referencial. |
+
+### Cómo Probar los Endpoints de Mocking
+
+#### 1) Simular usuarios sin guardar en MongoDB (`GET /api/mocks/mockingusers` o `/api/mocks/users`)
+```bash
+curl "http://localhost:8080/api/mocks/users?qty=2"
+```
+Respuesta (`200 OK`):
+```json
+{
+  "ok": true,
+  "count": 2,
+  "data": [
+    {
+      "_id": "6749a100c9d8e70012340001",
+      "name": "Manuel Gómez",
+      "email": "manuel.gomez.1732880000_0_4120@shipnow.test.com",
+      "password": "$2b$10$hashedPasswordWithBcrypt...",
+      "role": "CUSTOMER",
+      "isActive": true
+    },
+    {
+      "_id": "6749a100c9d8e70012340002",
+      "name": "Pana Fernández",
+      "email": "pana.fernandez.1732880000_1_8391@shipnow.test.com",
+      "password": "$2b$10$hashedPasswordWithBcrypt...",
+      "role": "DRIVER",
+      "isActive": true
+    }
+  ]
+}
+```
+
+#### 2) Simular pedidos sin guardar en MongoDB (`GET /api/mocks/mockingorders` o `/api/mocks/orders`)
+```bash
+curl "http://localhost:8080/api/mocks/mockingorders?qty=2"
+```
+
+#### 3) Simular entregas sin guardar en MongoDB (`GET /api/mocks/mockingdeliveries` o `/api/mocks/deliveries`)
+```bash
+curl "http://localhost:8080/api/mocks/deliveries?qty=2"
+```
+
+#### 4) Insertar datos de prueba relacionales en MongoDB (`POST /api/mocks/generateData` o `/api/mocks/seed`)
+```bash
+curl -X POST http://localhost:8080/api/mocks/generateData \
+  -H "Content-Type: application/json" \
+  -d '{"users": 6, "orders": 4, "deliveries": 4}'
+```
+*(También podés ejecutar `curl -X POST "http://localhost:8080/api/mocks/seed?qty=10"` para insertar 10 usuarios rápidamente).*
+
+Respuesta (`201 Created`):
+```json
+{
+  "ok": true,
+  "message": "Datos de prueba insertados correctamente en MongoDB",
+  "data": {
+    "inserted": {
+      "users": 6,
+      "orders": 4,
+      "deliveries": 4
+    },
+    "sampleIds": {
+      "users": ["6749a200c9d8e70012340010", "6749a200c9d8e70012340011"],
+      "orders": ["6749a200c9d8e70012340020", "6749a200c9d8e70012340021"],
+      "deliveries": ["6749a200c9d8e70012340030", "6749a200c9d8e70012340031"]
+    }
+  }
+}
+```
+
+#### 5) Verificar los registros insertados consultando las capas del dominio
+- `GET http://localhost:8080/api/users` → Lista los usuarios y repartidores insertados (ocultando `password` por proyección del `UsersRepository`).
+- `GET http://localhost:8080/api/orders` → Lista los pedidos insertados con `customer` populado.
+- `GET http://localhost:8080/api/deliveries` → Lista las entregas insertadas con `order` y `driver` (`role: "DRIVER"`) populados.
+
+---
+
+## 4. Justificación Arquitectónica: Separación entre `Service` y `Repository`
 
 | Capa | Responsabilidad en ShipNow | Qué NO hace |
 | :--- | :--- | :--- |
-| **Controller** (`src/controllers/`) | Única puerta de entrada HTTP. Extrae parámetros (`req.body`, `req.params`, `req.query`), invoca al `Service` y devuelve la respuesta JSON con el código de estado de `HTTP_STATUS`. | No importa Mongoose, no ejecuta queries y no calcula estados ni reglas de negocio. |
-| **Service** (`src/services/`) | Concentra el 100 % de las decisiones de negocio: calcula automáticamente el estado del producto (`AVAILABLE` u `OUT_OF_STOCK`) en función del stock (`resolveStatusByStock`), impide que una operación deje stock negativo, valida formato de IDs, normaliza emails, verifica unicidad de correo y valida roles contra `ROLES`. | No conoce objetos HTTP (`req`, `res`) ni métodos de Mongoose (`.find()`, `.findOneAndUpdate()`). |
-| **Repository** (`src/repositories/`) | Único lugar que conoce e importa los modelos de Mongoose (`ProductModel`, `UserModel`). No es un simple "pasamanos": encapsula filtros por defecto de integridad (`isDeleted: false` en productos, `isActive: true` en usuarios), aplica proyecciones para ocultar metadatos internos (`-__v -isDeleted`, `-__v -isActive`), ordena resultados y retorna objetos planos mediante `.lean()`. | No toma decisiones de negocio, no calcula estados y no valida permisos ni reglas de dominio. |
+| **Controller** (`src/controllers/`) | Única puerta de entrada HTTP. Extrae parámetros (`req.body`, `req.params`, `req.query`), invoca al `Service` y devuelve la respuesta JSON con `HTTP_STATUS`. | No importa Mongoose, no ejecuta queries y no genera mocks ni reglas de negocio. |
+| **Service** (`src/services/`) | Concentra las decisiones de negocio: calcula `AVAILABLE` / `OUT_OF_STOCK` según stock, valida que un repartidor tenga `ROLES.DRIVER` antes de asignarle una entrega, sincroniza estados entre `Delivery` y `Order`, y orquesta en `MocksService` la relación `cliente → pedido → entrega + repartidor`. | No conoce objetos HTTP (`req`, `res`) ni métodos directos de Mongoose (`.find()`, `.insertMany()`). |
+| **Repository** (`src/repositories/`) | Único lugar que conoce e importa los modelos de Mongoose (`ProductModel`, `UserModel`, `OrderModel`, `DeliveryModel`). Encapsula filtros por defecto (`isDeleted: false`, `isActive: true`), proyecciones seguras (`-__v -isActive -password`), `populate` de relaciones y operaciones por lote (`createMany`). | No toma decisiones de negocio ni calcula estados o totales. |
 
 ---
 
-## 4. Cumplimiento de la Rúbrica y Evidencias Verificables
+## 5. Resumen General de Endpoints del Dominio ShipNow
 
-### A. Configuración de entorno centralizada y robusta (30 %)
-- **Implementación:** `src/config/env.config.js` es el **único** archivo de todo el proyecto que accede a `process.env`. Valida la presencia obligatoria de `PORT`, `MONGODB_URI` y `NODE_ENV`, verifica que `PORT` sea un entero positivo y que `NODE_ENV` pertenezca a `NODE_ENVIRONMENTS`, exportando `envConfig` congelado con `Object.freeze`.
-- **Evidencia verificable (Fail-Fast sin `MONGODB_URI`):**
-  Si se elimina o deja vacía `MONGODB_URI`, la aplicación aborta inmediatamente antes de levantar Express:
-  ```text
-  Error: [ENV CONFIG ERROR] Falta la variable de entorno obligatoria: MONGODB_URI. Revisa tu archivo .env o .env.example.
-  ```
-
-### B. Arquitectura por capas para `Products` y `Users` (35 %)
-- **Implementación:** Ambas entidades cuentan con su flujo completo **Router → Controller → Service → Repository → Model**. Los archivos en `src/routes/` son mínimos y únicamente conectan cada path HTTP con el método del controlador.
-
-| Método | Ruta | Capa de Negocio (`Service`) | Capa de Datos (`Repository`) |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/health` | Healthcheck del servicio | — |
-| `GET` | `/api/products` | Filtra por `?available=true` usando `PRODUCT_STATUS.AVAILABLE` | `find({ isDeleted: false, ... })` con proyección `-__v -isDeleted` |
-| `GET` | `/api/products/:id` | Valida ID y lanza `404` si no existe | `findOne({ _id: id, isDeleted: false })` |
-| `POST` | `/api/products` | Calcula `status` (`AVAILABLE` / `OUT_OF_STOCK`) según `stock` | `ProductModel.create()` sanitizando campos internos |
-| `PUT` | `/api/products/:id` | Actualiza datos y recalcula `status` automáticamente si cambia el `stock` | `findOneAndUpdate({ _id: id, isDeleted: false })` |
-| `PATCH` | `/api/products/:id/stock` | Suma/resta `deltaStock`, impide stock `< 0` y sincroniza `status` | `findOneAndUpdate` con `runValidators: true` |
-| `DELETE` | `/api/products/:id` | Verifica existencia previa | Baja lógica (`softDeleteById`: `isDeleted: true`) |
-| `GET` | `/api/users` | Permite filtrar por `?role=ADMIN` validando contra `ROLES` | `find({ isActive: true, ... })` con proyección `-__v -isActive` |
-| `GET` | `/api/users/:id` | Valida ID y lanza `404` si no existe | `findOne({ _id: id, isActive: true })` |
-| `POST` | `/api/users` | Normaliza email, valida rol en `ROLES` y evita duplicados (`409`) | `findByEmail()` + `UserModel.create()` |
-| `PUT` | `/api/users/:id` | Valida unicidad si cambia el email y normaliza el rol | `findOneAndUpdate({ _id: id, isActive: true })` |
-| `PATCH` | `/api/users/:id/role` | Valida el nuevo rol contra `ROLES` (`ADMIN`, `USER`) | `updateRole(id, normalizedRole)` |
-| `DELETE` | `/api/users/:id` | Verifica existencia previa | Baja lógica (`softDeleteById`: `isActive: false`) |
-
-### C. Abstracción y flujo de negocio en `Controllers` y `Services` (20 %)
-- **Evidencia 1 — Creación de producto con `stock: 0` (asigna `OUT_OF_STOCK` automáticamente en el Service):**
-  ```bash
-  curl -X POST http://localhost:8080/api/products \
-    -H "Content-Type: application/json" \
-    -d '{"name": "Caja Postal ShipNow", "price": 1500, "stock": 0}'
-  ```
-  Respuesta (`201 Created`):
-  ```json
-  {
-    "ok": true,
-    "data": {
-      "_id": "6745f1a2c9d8e70012345678",
-      "name": "Caja Postal ShipNow",
-      "price": 1500,
-      "stock": 0,
-      "status": "OUT_OF_STOCK",
-      "createdAt": "2026-11-26T18:00:00.000Z",
-      "updatedAt": "2026-11-26T18:00:00.000Z"
-    }
-  }
-  ```
-- **Evidencia 2 — Reposición de stock (`PATCH /api/products/:id/stock` transiciona a `AVAILABLE`):**
-  ```bash
-  curl -X PATCH http://localhost:8080/api/products/6745f1a2c9d8e70012345678/stock \
-    -H "Content-Type: application/json" \
-    -d '{"deltaStock": 10}'
-  ```
-  Respuesta (`200 OK`):
-  ```json
-  {
-    "ok": true,
-    "data": {
-      "_id": "6745f1a2c9d8e70012345678",
-      "name": "Caja Postal ShipNow",
-      "price": 1500,
-      "stock": 10,
-      "status": "AVAILABLE"
-    }
-  }
-  ```
-- **Evidencia 3 — Ruta inexistente responde 404 en JSON:**
-  ```bash
-  curl http://localhost:8080/api/ruta-inexistente
-  ```
-  Respuesta (`404 Not Found`):
-  ```json
-  {
-    "ok": false,
-    "message": "Ruta no encontrada: GET /api/ruta-inexistente"
-  }
-  ```
-
-### D. Centralización de constantes y eliminación de strings mágicos (10 %)
-- **Implementación:** `src/constants/index.js` define y congela con `Object.freeze`:
-  - `ROLES` (`ADMIN`, `USER`)
-  - `PRODUCT_STATUS` (`AVAILABLE`, `OUT_OF_STOCK`)
-  - `HTTP_STATUS` (`OK`, `CREATED`, `BAD_REQUEST`, `NOT_FOUND`, `CONFLICT`, `INTERNAL_SERVER_ERROR`)
-  - `NODE_ENVIRONMENTS` (`DEVELOPMENT`, `PRODUCTION`, `TEST`)
+| Método | Ruta | Descripción |
+| :--- | :--- | :--- |
+| `GET` | `/health` | Healthcheck del servicio (`shipnow-api`) |
+| `GET` | `/api/products` | Lista productos activos (`?available=true` filtra solo `AVAILABLE`) |
+| `GET` | `/api/products/:id` | Obtiene un producto por ID |
+| `POST` | `/api/products` | Crea un producto calculando `status` según `stock` |
+| `PUT` | `/api/products/:id` | Actualiza un producto y recalcula su `status` |
+| `PATCH` | `/api/products/:id/stock` | Ajusta el stock (`{ "deltaStock": 5 }`) y sincroniza `status` |
+| `DELETE` | `/api/products/:id` | Baja lógica de un producto (`isDeleted: true`) |
+| `GET` | `/api/users` | Lista usuarios activos (`?role=DRIVER` filtra por rol) |
+| `GET` | `/api/users/:id` | Obtiene un usuario por ID |
+| `POST` | `/api/users` | Crea un usuario validando `ROLES` (`ADMIN`, `USER`, `CUSTOMER`, `DRIVER`) |
+| `PUT` | `/api/users/:id` | Actualiza datos de un usuario |
+| `PATCH` | `/api/users/:id/role` | Actualiza el rol de un usuario |
+| `DELETE` | `/api/users/:id` | Baja lógica de un usuario (`isActive: false`) |
+| `GET` | `/api/orders` | Lista pedidos con cliente populado (`?status=` y `?priority=`) |
+| `GET` | `/api/orders/:id` | Obtiene detalle de un pedido por ID |
+| `POST` | `/api/orders` | Crea un pedido calculando el `total` de sus ítems |
+| `PATCH` | `/api/orders/:id/status` | Cambia el estado de un pedido validando `ORDER_STATUS` |
+| `GET` | `/api/deliveries` | Lista entregas con pedido y repartidor populados (`?status=`) |
+| `GET` | `/api/deliveries/:id` | Obtiene detalle de una entrega por ID |
+| `POST` | `/api/deliveries` | Crea una entrega validando que el `driver` tenga rol `DRIVER` |
+| `PATCH` | `/api/deliveries/:id/status` | Actualiza estado de entrega y sincroniza el estado del pedido |
