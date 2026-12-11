@@ -14,10 +14,8 @@ router.get('/orders', mocksController.getMockingOrders);
 router.get('/mockingdeliveries', mocksController.getMockingDeliveries);
 router.get('/deliveries', mocksController.getMockingDeliveries);
 
-// Endpoints que insertan registros de prueba en MongoDB respetando relaciones y capas
+// Endpoints de persistencia: carga controlada en MongoDB únicamente por POST
 router.post('/generateData', mocksController.generateData);
-router.get('/generateData', mocksController.generateData);
 router.post('/seed', mocksController.generateData);
-router.get('/seed', mocksController.generateData);
 
 export default router;

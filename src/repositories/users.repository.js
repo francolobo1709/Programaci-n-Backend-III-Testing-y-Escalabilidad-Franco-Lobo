@@ -32,6 +32,7 @@ export class UsersRepository {
       const plain = doc.toObject();
       delete plain.__v;
       delete plain.isActive;
+      delete plain.password;
       return plain;
     });
   }

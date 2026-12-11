@@ -1,4 +1,6 @@
-import { HTTP_STATUS, PRODUCT_STATUS } from '../constants/index.js';
+import { PRODUCT_STATUS } from '../constants/index.js';
+import { CustomError } from '../errors/CustomError.js';
+import { ERROR_DICTIONARY } from '../errors/errorDictionary.js';
 import { ProductsRepository } from '../repositories/products.repository.js';
 
 const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
@@ -10,9 +12,10 @@ export class ProductsService {
 
   validateId(id) {
     if (!id || !OBJECT_ID_REGEX.test(String(id))) {
-      const error = new Error(`El identificador de producto "${id}" no tiene un formato válido`);
-      error.statusCode = HTTP_STATUS.BAD_REQUEST;
-      throw error;
+      throw CustomError.fromDictionary(
+        ERROR_DICTIONARY.INVALID_ID,
+        `El identificador de producto "${id}" no tiene un formato válido`
+      );
     }
   }
 
@@ -29,32 +32,33 @@ export class ProductsService {
     this.validateId(id);
     const product = await this.productsRepository.findById(id);
     if (!product) {
-      const error = new Error('Producto no encontrado');
-      error.statusCode = HTTP_STATUS.NOT_FOUND;
-      throw error;
+      throw CustomError.fromDictionary(ERROR_DICTIONARY.PRODUCT_NOT_FOUND);
     }
     return product;
   }
 
   async createProduct({ name, price, stock = 0 }) {
     if (!name || String(name).trim() === '' || price === undefined) {
-      const error = new Error('Los campos name y price son obligatorios');
-      error.statusCode = HTTP_STATUS.BAD_REQUEST;
-      throw error;
+      throw CustomError.fromDictionary(
+        ERROR_DICTIONARY.VALIDATION_ERROR,
+        'Los campos name y price son obligatorios'
+      );
     }
 
     const normalizedPrice = Number(price);
     if (Number.isNaN(normalizedPrice) || normalizedPrice < 0) {
-      const error = new Error('El precio debe ser un número mayor o igual a 0');
-      error.statusCode = HTTP_STATUS.BAD_REQUEST;
-      throw error;
+      throw CustomError.fromDictionary(
+        ERROR_DICTIONARY.VALIDATION_ERROR,
+        'El precio debe ser un número mayor o igual a 0'
+      );
     }
 
     const normalizedStock = Number(stock);
     if (Number.isNaN(normalizedStock) || normalizedStock < 0) {
-      const error = new Error('El stock debe ser un número mayor o igual a 0');
-      error.statusCode = HTTP_STATUS.BAD_REQUEST;
-      throw error;
+      throw CustomError.fromDictionary(
+        ERROR_DICTIONARY.VALIDATION_ERROR,
+        'El stock debe ser un número mayor o igual a 0'
+      );
     }
 
     const status = this.resolveStatusByStock(normalizedStock);
@@ -73,9 +77,10 @@ export class ProductsService {
 
     if (name !== undefined) {
       if (String(name).trim() === '') {
-        const error = new Error('El nombre del producto no puede estar vacío');
-        error.statusCode = HTTP_STATUS.BAD_REQUEST;
-        throw error;
+        throw CustomError.fromDictionary(
+          ERROR_DICTIONARY.VALIDATION_ERROR,
+          'El nombre del producto no puede estar vacío'
+        );
       }
       updateFields.name = String(name).trim();
     }
@@ -83,9 +88,10 @@ export class ProductsService {
     if (price !== undefined) {
       const normalizedPrice = Number(price);
       if (Number.isNaN(normalizedPrice) || normalizedPrice < 0) {
-        const error = new Error('El precio debe ser un número mayor o igual a 0');
-        error.statusCode = HTTP_STATUS.BAD_REQUEST;
-        throw error;
+        throw CustomError.fromDictionary(
+          ERROR_DICTIONARY.VALIDATION_ERROR,
+          'El precio debe ser un número mayor o igual a 0'
+        );
       }
       updateFields.price = normalizedPrice;
     }
@@ -93,9 +99,10 @@ export class ProductsService {
     if (stock !== undefined) {
       const normalizedStock = Number(stock);
       if (Number.isNaN(normalizedStock) || normalizedStock < 0) {
-        const error = new Error('El stock debe ser un número mayor o igual a 0');
-        error.statusCode = HTTP_STATUS.BAD_REQUEST;
-        throw error;
+        throw CustomError.fromDictionary(
+          ERROR_DICTIONARY.VALIDATION_ERROR,
+          'El stock debe ser un número mayor o igual a 0'
+        );
       }
       updateFields.stock = normalizedStock;
       updateFields.status = this.resolveStatusByStock(normalizedStock);
@@ -113,16 +120,15 @@ export class ProductsService {
     const change = Number(deltaStock);
 
     if (Number.isNaN(change)) {
-      const error = new Error('deltaStock debe ser un número válido');
-      error.statusCode = HTTP_STATUS.BAD_REQUEST;
-      throw error;
+      throw CustomError.fromDictionary(
+        ERROR_DICTIONARY.VALIDATION_ERROR,
+        'deltaStock debe ser un número válido'
+      );
     }
 
     const nextStock = product.stock + change;
     if (nextStock < 0) {
-      const error = new Error('Stock insuficiente para completar la operación');
-      error.statusCode = HTTP_STATUS.BAD_REQUEST;
-      throw error;
+      throw CustomError.fromDictionary(ERROR_DICTIONARY.INSUFFICIENT_STOCK);
     }
 
     const nextStatus = this.resolveStatusByStock(nextStock);

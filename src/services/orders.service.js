@@ -1,4 +1,6 @@
-import { HTTP_STATUS, ORDER_STATUS, PRIORITIES } from '../constants/index.js';
+import { ORDER_STATUS, PRIORITIES } from '../constants/index.js';
+import { CustomError } from '../errors/CustomError.js';
+import { ERROR_DICTIONARY } from '../errors/errorDictionary.js';
 import { OrdersRepository } from '../repositories/orders.repository.js';
 import { UsersRepository } from '../repositories/users.repository.js';
 
@@ -15,9 +17,10 @@ export class OrdersService {
 
   validateId(id, label = 'pedido') {
     if (!id || !OBJECT_ID_REGEX.test(String(id))) {
-      const error = new Error(`El identificador de ${label} "${id}" no tiene un formato válido`);
-      error.statusCode = HTTP_STATUS.BAD_REQUEST;
-      throw error;
+      throw CustomError.fromDictionary(
+        ERROR_DICTIONARY.INVALID_ID,
+        `El identificador de ${label} "${id}" no tiene un formato válido`
+      );
     }
   }
 
@@ -26,18 +29,22 @@ export class OrdersService {
     if (status) {
       const normalizedStatus = String(status).trim().toUpperCase();
       if (!Object.values(ORDER_STATUS).includes(normalizedStatus)) {
-        const error = new Error(`Estado de pedido inválido: ${status}`);
-        error.statusCode = HTTP_STATUS.BAD_REQUEST;
-        throw error;
+        throw CustomError.fromDictionary(
+          ERROR_DICTIONARY.INVALID_ORDER_STATUS,
+          `Estado de pedido inválido: "${status}". Valores permitidos: ${Object.values(ORDER_STATUS).join(', ')}`,
+          { allowedStatuses: Object.values(ORDER_STATUS) }
+        );
       }
       filter.status = normalizedStatus;
     }
     if (priority) {
       const normalizedPriority = String(priority).trim().toUpperCase();
       if (!Object.values(PRIORITIES).includes(normalizedPriority)) {
-        const error = new Error(`Prioridad de pedido inválida: ${priority}`);
-        error.statusCode = HTTP_STATUS.BAD_REQUEST;
-        throw error;
+        throw CustomError.fromDictionary(
+          ERROR_DICTIONARY.INVALID_PRIORITY,
+          `Prioridad de pedido inválida: "${priority}". Valores permitidos: ${Object.values(PRIORITIES).join(', ')}`,
+          { allowedPriorities: Object.values(PRIORITIES) }
+        );
       }
       filter.priority = normalizedPriority;
     }
@@ -48,9 +55,7 @@ export class OrdersService {
     this.validateId(id, 'pedido');
     const order = await this.ordersRepository.findById(id);
     if (!order) {
-      const error = new Error('Pedido no encontrado');
-      error.statusCode = HTTP_STATUS.NOT_FOUND;
-      throw error;
+      throw CustomError.fromDictionary(ERROR_DICTIONARY.ORDER_NOT_FOUND);
     }
     return order;
   }
@@ -60,39 +65,49 @@ export class OrdersService {
 
     const foundCustomer = await this.usersRepository.findById(customer);
     if (!foundCustomer) {
-      const error = new Error('El usuario cliente asociado al pedido no existe');
-      error.statusCode = HTTP_STATUS.NOT_FOUND;
-      throw error;
+      throw CustomError.fromDictionary(
+        ERROR_DICTIONARY.USER_NOT_FOUND,
+        'El usuario cliente asociado al pedido no existe'
+      );
     }
 
     if (!deliveryAddress || String(deliveryAddress).trim() === '') {
-      const error = new Error('El campo deliveryAddress es obligatorio');
-      error.statusCode = HTTP_STATUS.BAD_REQUEST;
-      throw error;
+      throw CustomError.fromDictionary(
+        ERROR_DICTIONARY.VALIDATION_ERROR,
+        'El campo deliveryAddress es obligatorio'
+      );
     }
 
     if (!Array.isArray(items) || items.length === 0) {
-      const error = new Error('El pedido debe incluir al menos un ítem');
-      error.statusCode = HTTP_STATUS.BAD_REQUEST;
-      throw error;
+      throw CustomError.fromDictionary(
+        ERROR_DICTIONARY.VALIDATION_ERROR,
+        'El pedido debe incluir al menos un ítem'
+      );
     }
 
     const normalizedPriority = String(priority).trim().toUpperCase();
     if (!Object.values(PRIORITIES).includes(normalizedPriority)) {
-      const error = new Error(
-        `Prioridad inválida. Valores permitidos: ${Object.values(PRIORITIES).join(', ')}`
+      throw CustomError.fromDictionary(
+        ERROR_DICTIONARY.INVALID_PRIORITY,
+        `Prioridad inválida: "${priority}". Valores permitidos: ${Object.values(PRIORITIES).join(', ')}`,
+        { allowedPriorities: Object.values(PRIORITIES) }
       );
-      error.statusCode = HTTP_STATUS.BAD_REQUEST;
-      throw error;
     }
 
     const normalizedItems = items.map((item) => {
       const quantity = Number(item.quantity);
       const price = Number(item.price);
-      if (!item.name || Number.isNaN(quantity) || quantity <= 0 || Number.isNaN(price) || price < 0) {
-        const error = new Error('Cada ítem debe tener name, quantity (> 0) y price (>= 0)');
-        error.statusCode = HTTP_STATUS.BAD_REQUEST;
-        throw error;
+      if (
+        !item.name ||
+        Number.isNaN(quantity) ||
+        quantity <= 0 ||
+        Number.isNaN(price) ||
+        price < 0
+      ) {
+        throw CustomError.fromDictionary(
+          ERROR_DICTIONARY.VALIDATION_ERROR,
+          'Cada ítem debe tener name, quantity (> 0) y price (>= 0)'
+        );
       }
       return {
         name: String(item.name).trim(),
@@ -117,18 +132,16 @@ export class OrdersService {
     this.validateId(id, 'pedido');
     const normalizedStatus = String(status || '').trim().toUpperCase();
     if (!Object.values(ORDER_STATUS).includes(normalizedStatus)) {
-      const error = new Error(
-        `Estado inválido. Valores permitidos: ${Object.values(ORDER_STATUS).join(', ')}`
+      throw CustomError.fromDictionary(
+        ERROR_DICTIONARY.INVALID_ORDER_STATUS,
+        `Estado inválido: "${status}". Valores permitidos: ${Object.values(ORDER_STATUS).join(', ')}`,
+        { allowedStatuses: Object.values(ORDER_STATUS) }
       );
-      error.statusCode = HTTP_STATUS.BAD_REQUEST;
-      throw error;
     }
 
     const updated = await this.ordersRepository.updateStatusById(id, normalizedStatus);
     if (!updated) {
-      const error = new Error('Pedido no encontrado');
-      error.statusCode = HTTP_STATUS.NOT_FOUND;
-      throw error;
+      throw CustomError.fromDictionary(ERROR_DICTIONARY.ORDER_NOT_FOUND);
     }
     return updated;
   }

@@ -1,5 +1,6 @@
 import express from 'express';
 import { HTTP_STATUS } from './constants/index.js';
+import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
 import deliveriesRouter from './routes/deliveries.router.js';
 import mocksRouter from './routes/mocks.router.js';
 import ordersRouter from './routes/orders.router.js';
@@ -20,11 +21,10 @@ app.use('/api/orders', ordersRouter);
 app.use('/api/deliveries', deliveriesRouter);
 app.use('/api/mocks', mocksRouter);
 
-app.use((req, res) => {
-  res.status(HTTP_STATUS.NOT_FOUND).json({
-    ok: false,
-    message: `Ruta no encontrada: ${req.method} ${req.originalUrl}`,
-  });
-});
+// Deriva rutas inexistentes al middleware global de errores
+app.use(notFoundHandler);
+
+// Única capa de la API que construye respuestas HTTP de error
+app.use(errorHandler);
 
 export default app;

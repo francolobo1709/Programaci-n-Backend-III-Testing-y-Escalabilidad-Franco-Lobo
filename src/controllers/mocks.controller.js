@@ -1,4 +1,4 @@
-import { HTTP_STATUS } from '../constants/index.js';
+import { HTTP_STATUS, MOCK_LIMITS } from '../constants/index.js';
 import { MocksService } from '../services/mocks.service.js';
 
 export class MocksController {
@@ -6,7 +6,7 @@ export class MocksController {
     this.mocksService = mocksService;
   }
 
-  resolveQty(req, defaultQty = 50) {
+  resolveQty(req, defaultQty = MOCK_LIMITS.DEFAULT_QTY) {
     const rawQty = req.query.qty ?? req.query.count;
     if (rawQty === undefined || String(rawQty).trim() === '') {
       return defaultQty;
@@ -14,36 +14,34 @@ export class MocksController {
     return rawQty;
   }
 
-  getMockingUsers = async (req, res) => {
+  getMockingUsers = async (req, res, next) => {
     try {
-      const qty = this.resolveQty(req, 50);
+      const qty = this.resolveQty(req, MOCK_LIMITS.DEFAULT_QTY);
       const users = await this.mocksService.getMockingUsers(qty, {
         role: req.query.role,
       });
       return res.status(HTTP_STATUS.OK).json({ ok: true, count: users.length, data: users });
     } catch (error) {
-      const status = error.statusCode || HTTP_STATUS.INTERNAL_SERVER_ERROR;
-      return res.status(status).json({ ok: false, message: error.message });
+      return next(error);
     }
   };
 
-  getMockingOrders = async (req, res) => {
+  getMockingOrders = async (req, res, next) => {
     try {
-      const qty = this.resolveQty(req, 50);
+      const qty = this.resolveQty(req, MOCK_LIMITS.DEFAULT_QTY);
       const orders = await this.mocksService.getMockingOrders(qty, {
         status: req.query.status,
         priority: req.query.priority,
       });
       return res.status(HTTP_STATUS.OK).json({ ok: true, count: orders.length, data: orders });
     } catch (error) {
-      const status = error.statusCode || HTTP_STATUS.INTERNAL_SERVER_ERROR;
-      return res.status(status).json({ ok: false, message: error.message });
+      return next(error);
     }
   };
 
-  getMockingDeliveries = async (req, res) => {
+  getMockingDeliveries = async (req, res, next) => {
     try {
-      const qty = this.resolveQty(req, 50);
+      const qty = this.resolveQty(req, MOCK_LIMITS.DEFAULT_QTY);
       const deliveries = await this.mocksService.getMockingDeliveries(qty, {
         status: req.query.status,
         priority: req.query.priority,
@@ -52,12 +50,11 @@ export class MocksController {
         .status(HTTP_STATUS.OK)
         .json({ ok: true, count: deliveries.length, data: deliveries });
     } catch (error) {
-      const status = error.statusCode || HTTP_STATUS.INTERNAL_SERVER_ERROR;
-      return res.status(status).json({ ok: false, message: error.message });
+      return next(error);
     }
   };
 
-  generateData = async (req, res) => {
+  generateData = async (req, res, next) => {
     try {
       const hasBodyOrQuery =
         req.body?.users !== undefined ||
@@ -69,7 +66,7 @@ export class MocksController {
         req.query.qty !== undefined;
 
       const defaultBatch = hasBodyOrQuery ? 0 : 5;
-      const queryQty = req.query.qty !== undefined ? Number(req.query.qty) : undefined;
+      const queryQty = req.query.qty !== undefined ? req.query.qty : undefined;
 
       const payload = {
         users: req.body?.users ?? req.query.users ?? queryQty ?? defaultBatch,
@@ -85,8 +82,7 @@ export class MocksController {
         data: result,
       });
     } catch (error) {
-      const status = error.statusCode || HTTP_STATUS.INTERNAL_SERVER_ERROR;
-      return res.status(status).json({ ok: false, message: error.message });
+      return next(error);
     }
   };
 }
